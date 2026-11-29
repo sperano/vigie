@@ -74,6 +74,18 @@ render.
   `vikunja/agent-claude` (base64). Never print tokens, nor put them in an
   error.
 
+## Image builds (`vigie serve` only)
+
+`internal/builds` is fonderie's client (types from sperano/fonderie
+`docs/openapi.yaml`). The server keeps one event stream to fonderie for its
+lifetime (started by `Run`, stopped by `Close`) and relays it:
+`GET /api/v1/builds` (the latest snapshot's bytes, `builders` included; 503
+before the first, 502 once down over `BuildsDownLimit`),
+`GET /api/v1/builds/events` (through the board stream's `serveEvents`),
+`DELETE /api/v1/builds/{id}` (actor from `X-Authentik-Username`). Off, they
+answer 404 `builds not configured`; the snapshot's `features.builds` tells
+the UI.
+
 ## TUI
 
 Bubble Tea v2 stack: `charm.land/bubbletea/v2`, `charm.land/bubbles/v2`,
@@ -163,6 +175,7 @@ hard-coded beyond these defaults:
 | Account usage Secrets (empty turns each off) / active Claude copy / reading lifetime | `claude-oauth-primary,claude-oauth-secondary`, `codex-oauth` / `claude-oauth` / `10m` |
 | Hidden-rows file | `<os.UserConfigDir>/vigie/hidden.json` |
 | Server listen address (`vigie serve` only; not empty) | `:8080` |
+| fonderie URL and token file (`vigie serve` only, `--fonderie-url`/`FONDERIE_URL`, `--fonderie-token-file`/`FONDERIE_TOKEN_FILE`; both or neither) | empty: builds off |
 
 When the default file is missing, read the former `atop/hidden.json`; write
 the loaded set to the new path on its first change.
@@ -174,7 +187,7 @@ the loaded set to the new path on its first change.
   `internal/source` (row, local, kelos, github, vikunja, usage, an exec helper with
   context timeouts), `internal/board` (UI-neutral: tree, sort, marks, ages,
   enter targets and header counts, shared by every front end), `internal/ui`
-  (Bubble Tea model, keys, styling, view, opener), `internal/server` (the
+  (Bubble Tea model, keys, styling, view, opener), `internal/builds` (the fonderie client), `internal/server` (the
   `vigie serve` HTTP API: snapshot, SSE events, refresh, hidden rows;
   local sessions are off there), `internal/config`, and `web/` (the Svelte 5
   + Vite + strict TypeScript UI, npm, conventions copied from sillage: the

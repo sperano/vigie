@@ -316,6 +316,11 @@ func TestParseArgumentErrors(t *testing.T) {
 		{"argument after serve", []string{ServeCommand, "now"}, true, `unexpected argument "now"`},
 		{"empty listen", []string{ServeCommand, "-listen", ""}, true, "listen address must not be empty"},
 		{"empty lucarne cluster", []string{"-lucarne-cluster="}, true, "lucarne cluster must not be empty"},
+		{"fonderie is a serve flag only", []string{"-fonderie-url", testFonderieURL}, false, ""},
+		{"fonderie URL alone", []string{ServeCommand, "-fonderie-url", testFonderieURL}, true, "set both --fonderie-url and --fonderie-token-file"},
+		{"fonderie token alone", []string{ServeCommand, "-fonderie-token-file", testFonderieToken}, true, "set both --fonderie-url and --fonderie-token-file"},
+		{"fonderie URL without scheme", []string{ServeCommand, "-fonderie-url", "fonderie:8080", "-fonderie-token-file", testFonderieToken}, true, `fonderie URL "fonderie:8080": want http(s)://host`},
+		{"fonderie URL without host", []string{ServeCommand, "-fonderie-url", "http://", "-fonderie-token-file", testFonderieToken}, true, `fonderie URL "http://"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -329,6 +334,40 @@ func TestParseArgumentErrors(t *testing.T) {
 			}
 			if tt.wantText != "" && !strings.Contains(err.Error(), tt.wantText) {
 				t.Errorf("error = %q, want it to contain %q", err, tt.wantText)
+			}
+		})
+	}
+}
+
+const (
+	testFonderieURL   = "http://fonderie.fonderie.svc:8080"
+	testFonderieToken = "/run/fonderie/token"
+	flagFonderieURL   = "https://fonderie.example"
+)
+
+func TestParseFonderie(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"FONDERIE_URL": testFonderieURL, "FONDERIE_TOKEN_FILE": testFonderieToken}
+	tests := []struct {
+		name               string
+		args               []string
+		env                map[string]string
+		wantURL, wantToken string
+	}{
+		{"off by default", []string{ServeCommand}, nil, "", ""},
+		{"from the environment", []string{ServeCommand}, env, testFonderieURL, testFonderieToken},
+		{"flag beats env", []string{ServeCommand, "-fonderie-url", flagFonderieURL}, env, flagFonderieURL, testFonderieToken},
+		{"not read without serve", nil, env, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Parse(testName, tt.args, envFrom(tt.env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.FonderieURL != tt.wantURL || got.FonderieTokenFile != tt.wantToken {
+				t.Errorf("fonderie = %q, %q; want %q, %q", got.FonderieURL, got.FonderieTokenFile, tt.wantURL, tt.wantToken)
 			}
 		})
 	}

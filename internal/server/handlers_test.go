@@ -46,7 +46,7 @@ func TestSnapshotBeforeTheFirstRefresh(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" {
 		t.Errorf("status, type = %d, %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
-	const want = `{"fetched_at":null,"refreshing":false,"error":"","counts":{"need_you":0,"busy":0,"idle":0,"hidden":0,"done":0},"rows":[],"usage":[]}` + "\n"
+	const want = `{"fetched_at":null,"refreshing":false,"error":"","counts":{"need_you":0,"busy":0,"idle":0,"hidden":0,"done":0},"rows":[],"usage":[],"features":{"builds":false}}` + "\n"
 	if got := body(t, resp); got != want {
 		t.Errorf("body = %s\nwant   %s", got, want)
 	}
@@ -59,7 +59,7 @@ func TestSnapshotRowJSON(t *testing.T) {
 	const want = `{"fetched_at":"2026-11-15T12:00:00Z","refreshing":false,"error":"",` +
 		`"counts":{"need_you":1,"busy":0,"idle":0,"hidden":0,"done":0},"rows":[{"source":"pr","name":"vigie#3","label":"vigie#3","origin":"github",` +
 		`"depth":0,"guides":"","mark":"●","state":"review","since":"2026-11-15T11:00:00Z","age":"1h","detail":"Serve the board",` +
-		`"target":"` + prURL + `","severity":"attention","needs_you":true,"busy":false,"hidden":false,"hideable":true}],"usage":[]}` + "\n"
+		`"target":"` + prURL + `","severity":"attention","needs_you":true,"busy":false,"hidden":false,"hideable":true}],"usage":[],"features":{"builds":false}}` + "\n"
 	if got := body(t, do(t, h.srv, http.MethodGet, snapshotURL)); got != want {
 		t.Errorf("body = %s\nwant   %s", got, want)
 	}

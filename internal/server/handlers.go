@@ -47,6 +47,9 @@ func (s *Server) apiHandler() http.Handler {
 	mux.HandleFunc(routeRefresh, s.handleRefresh)
 	mux.HandleFunc(routeHide, s.handleHide)
 	mux.HandleFunc(routeUnhide, s.handleUnhide)
+	mux.HandleFunc(routeBuilds, s.handleBuilds)
+	mux.HandleFunc(routeBuildsEvents, s.handleBuildsEvents)
+	mux.HandleFunc(routeBuildCancel, s.handleBuildCancel)
 	mux.HandleFunc(routeHealthz, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
