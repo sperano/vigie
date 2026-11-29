@@ -205,10 +205,24 @@ describe('tab bar', () => {
 		router = new FakeRouter('/');
 		await mountApp();
 		const tab = page.querySelector<HTMLAnchorElement>('nav a[href="/builds"]')!;
-		// The browser would open a new tab; keep this page where it is.
-		tab.addEventListener('click', (e) => e.preventDefault());
-		tab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+		// Svelte delegates onclick to its root, so a window listener runs after TabBar's
+		// handler: it records whether TabBar cancelled the click, then stops the browser
+		// opening a new tab so the test page stays where it is.
+		let cancelledByTabBar: boolean | undefined;
+		const settleClick = (e: Event) => {
+			cancelledByTabBar = e.defaultPrevented;
+			e.preventDefault();
+		};
+		window.addEventListener('click', settleClick);
+		try {
+			tab.dispatchEvent(
+				new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })
+			);
+		} finally {
+			window.removeEventListener('click', settleClick);
+		}
 		flushSync();
+		expect(cancelledByTabBar).toBe(false);
 		expect(router.pushed).toEqual([]);
 		expect(page.querySelector('nav a[aria-current="page"]')?.textContent).toBe('Agents');
 		expect(page.querySelector('table')).not.toBeNull();
