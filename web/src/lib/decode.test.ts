@@ -28,14 +28,15 @@ describe('decodeSnapshot', () => {
 			refreshing: true,
 			error: 'hidden rows: denied',
 			counts: { needYou: 1, busy: 2, idle: 3, hidden: 4, done: 5 },
-			usage: [USAGE]
+			usage: [USAGE],
+			features: { builds: true }
 		});
 		expect(decodeSnapshot(snapshotJSON(want))).toEqual(want);
 	});
 
 	test('decodes the server test fixture byte for byte', () => {
 		// internal/server/handlers_test.go, TestSnapshotRowJSON.
-		const json = `{"fetched_at":"2026-11-15T12:00:00Z","refreshing":false,"error":"","counts":{"need_you":1,"busy":0,"idle":0,"hidden":0,"done":0},"rows":[{"source":"pr","name":"vigie#3","label":"vigie#3","origin":"github","depth":0,"guides":"","mark":"●","state":"review","since":"2026-11-15T11:00:00Z","age":"1h","detail":"Serve the board","target":"https://github.com/o/vigie/pull/3","severity":"attention","needs_you":true,"busy":false,"hidden":false,"hideable":true}],"usage":[]}`;
+		const json = `{"fetched_at":"2026-11-15T12:00:00Z","refreshing":false,"error":"","counts":{"need_you":1,"busy":0,"idle":0,"hidden":0,"done":0},"rows":[{"source":"pr","name":"vigie#3","label":"vigie#3","origin":"github","depth":0,"guides":"","mark":"●","state":"review","since":"2026-11-15T11:00:00Z","age":"1h","detail":"Serve the board","target":"https://github.com/o/vigie/pull/3","severity":"attention","needs_you":true,"busy":false,"hidden":false,"hideable":true}],"usage":[],"features":{"builds":false}}`;
 		expect(decodeSnapshot(JSON.parse(json))).toEqual(
 			snapshot(
 				[
@@ -130,6 +131,16 @@ describe('decodeSnapshot', () => {
 		['null', () => null, 'snapshot is not an object'],
 		['rows missing', () => ({ ...valid(), rows: undefined }), 'snapshot.rows is not an array'],
 		['usage missing', () => ({ ...valid(), usage: undefined }), 'snapshot.usage is not an array'],
+		[
+			'features missing',
+			() => ({ ...valid(), features: undefined }),
+			'snapshot.features is not an object'
+		],
+		[
+			'builds feature not a boolean',
+			() => ({ ...valid(), features: { builds: 'on' } }),
+			'snapshot.features.builds is not a boolean'
+		],
 		[
 			'usage reading not an object',
 			() => ({ ...valid(), usage: [null] }),

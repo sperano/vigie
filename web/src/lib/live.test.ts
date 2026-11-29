@@ -110,6 +110,29 @@ describe('LiveBoard', () => {
 		expect(waits).toEqual([1000, 2000, 4000, 8000, 16000, RETRY_MAX_MS, RETRY_MAX_MS]);
 	});
 
+	test('a failed load names the status the server answered', async () => {
+		live.start(NEITHER);
+		api.fail(new ApiError(502, 'fonderie: dial tcp: refused'));
+		await settle();
+		expect(lastConnection()).toEqual({
+			state: 'retrying',
+			error: 'fonderie: dial tcp: refused',
+			retryInMs: RETRY_BASE_MS,
+			status: 502
+		});
+	});
+
+	test('a failure without an answer names no status', async () => {
+		live.start(NEITHER);
+		api.fail(new Error('offline'));
+		await settle();
+		expect(lastConnection()).toEqual({
+			state: 'retrying',
+			error: 'offline',
+			retryInMs: RETRY_BASE_MS
+		});
+	});
+
 	test('a snapshot event resets the wait', async () => {
 		live.start(NEITHER);
 		api.fail(new Error('offline'));

@@ -147,3 +147,39 @@ button {
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+
+/* A state coloured by its severity (lib/model.ts SEVERITIES), as the board's
+   state pills: the Builds page's build and builder states. */
+.severity-pill {
+	display: inline-block;
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-pill);
+	font-size: var(--font-size-xs);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.severity-pill.failed {
+	color: var(--color-failed);
+	background: var(--color-failed-bg);
+}
+
+.severity-pill.blocked {
+	color: var(--color-blocked);
+	background: var(--color-blocked-bg);
+}
+
+.severity-pill.busy {
+	color: var(--color-busy);
+	background: var(--color-busy-bg);
+}
+
+.severity-pill.attention {
+	color: var(--color-attention);
+	background: var(--color-attention-bg);
+}
+
+.severity-pill.quiet {
+	color: var(--color-quiet);
+	background: var(--color-quiet-bg);
+}

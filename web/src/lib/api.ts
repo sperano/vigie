@@ -72,7 +72,7 @@ export function hiddenPath(row: Pick<Row, 'source' | 'name'>): string {
 }
 
 /** The error body's message, else the status line. */
-async function failure(resp: Response): Promise<string> {
+export async function failure(resp: Response): Promise<string> {
 	try {
 		const body: unknown = await resp.json();
 		if (typeof body === 'object' && body !== null && 'error' in body) {

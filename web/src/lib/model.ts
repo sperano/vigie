@@ -41,6 +41,12 @@ export interface Counts {
 	readonly done: number;
 }
 
+/** The optional parts of the server, which the page shows only when on. */
+export interface Features {
+	/** The /api/v1/builds routes relay fonderie's build queues. */
+	readonly builds: boolean;
+}
+
 export interface Snapshot {
 	/** Milliseconds since the epoch, undefined until the first refresh ends. */
 	readonly fetchedAt: number | undefined;
@@ -52,6 +58,7 @@ export interface Snapshot {
 	readonly rows: readonly Row[];
 	/** The account usage readings, by name: shown in the header, not counted. */
 	readonly usage: readonly Row[];
+	readonly features: Features;
 }
 
 /** The mark of a row that needs you (internal/board/board.go). */
