@@ -235,8 +235,8 @@
 {:else if route === 'builds'}
 	<div class="off">
 		<header>{@render nav()}</header>
-		<p role="status">
-			{snapshot === undefined ? status.STATUS_CONNECTING : BUILDS_OFF}
+		<p role="status" class:error={snapshot === undefined && status.hasError(statusText)}>
+			{snapshot === undefined ? statusText || status.STATUS_CONNECTING : BUILDS_OFF}
 		</p>
 	</div>
 {:else}
@@ -293,6 +293,10 @@
 	.off p {
 		padding: var(--space-4) var(--space-6);
 		color: var(--color-muted);
+	}
+
+	.off p.error {
+		color: var(--color-failed);
 	}
 
 	.app {

@@ -29,10 +29,13 @@
 	let confirming = $state<string>();
 	let notice = $state('');
 	let clearNotice: (() => void) | undefined;
+	/** Set once the card is gone, so a cancel answered later arms no timer. */
+	let destroyed = false;
 
 	const idle = $derived(queue.running === undefined && queue.pending.length === 0);
 
 	function show(text: string): void {
+		if (destroyed) return;
 		clearNotice?.();
 		notice = text;
 		clearNotice = timer(() => {
@@ -53,7 +56,10 @@
 		}
 	}
 
-	onDestroy(() => clearNotice?.());
+	onDestroy(() => {
+		destroyed = true;
+		clearNotice?.();
+	});
 </script>
 
 {#snippet row(build: Build, pending: boolean)}

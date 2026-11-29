@@ -171,6 +171,49 @@ describe('tab bar', () => {
 		expect(buildsApi.calls).toEqual([]);
 	});
 
+	test('/builds says connecting until the board snapshot arrives', async () => {
+		page = render(App, {
+			api,
+			buildsApi,
+			router,
+			openStream: streams.open,
+			timer: timers.timer,
+			now: () => TEST_NOW
+		});
+		flushSync();
+		expect(text(page.querySelector('[role="status"]'))).toBe('connecting…');
+	});
+
+	test('/builds shows the board load failure and its retry', async () => {
+		page = render(App, {
+			api,
+			buildsApi,
+			router,
+			openStream: streams.open,
+			timer: timers.timer,
+			now: () => TEST_NOW
+		});
+		api.fail(new ApiError(500, 'snapshot broke'));
+		await settle();
+		flushSync();
+		const line = page.querySelector('[role="status"]');
+		expect(text(line)).toBe('error: snapshot broke · retrying in 1s');
+		expect(line?.classList.contains('error')).toBe(true);
+	});
+
+	test('a modified click on a tab leaves it to the browser', async () => {
+		router = new FakeRouter('/');
+		await mountApp();
+		const tab = page.querySelector<HTMLAnchorElement>('nav a[href="/builds"]')!;
+		// The browser would open a new tab; keep this page where it is.
+		tab.addEventListener('click', (e) => e.preventDefault());
+		tab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+		flushSync();
+		expect(router.pushed).toEqual([]);
+		expect(page.querySelector('nav a[aria-current="page"]')?.textContent).toBe('Agents');
+		expect(page.querySelector('table')).not.toBeNull();
+	});
+
 	test('the board keys do nothing on the Builds page', async () => {
 		await mountBuilds();
 		await userEvent.keyboard('r');
@@ -354,9 +397,37 @@ describe('cancel', () => {
 		await userEvent.click(button(buildRow('pend-1'), 'Confirm'));
 		await settle();
 		flushSync();
-		expect(text(page.querySelector('[role="alert"]'))).toBe(
+		const card = page.querySelector('section.queue')!;
+		expect(text(card.querySelector('[role="alert"]'))).toBe(
 			'cancel pend-1: fonderie: dial tcp: refused'
 		);
+		expect(button(buildRow('pend-1'), 'Cancel')).toBeDefined();
+		expect(text(buildRow('pend-1').querySelector('.act'))).toBe('Cancel');
+		expect(timers.pending.map((t) => t.ms)).toEqual([NOTICE_MS]);
+		timers.fire();
+		flushSync();
+		expect(card.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	test('a cancel answered after its card is gone arms no notice timer', async () => {
+		await mountBuilds();
+		const answer = deferred<void>();
+		buildsApi.cancelAnswer = () => answer.promise;
+		await userEvent.click(button(buildRow('pend-1'), 'Cancel'));
+		flushSync();
+		await userEvent.click(button(buildRow('pend-1'), 'Confirm'));
+		await settle();
+		sendBuilds(buildsSnapshot([queue({ image: 'other' })]));
+		answer.reject(new ApiError(502, 'fonderie: dial tcp: refused'));
+		await settle();
+		flushSync();
+		expect(timers.pending).toEqual([]);
+	});
+
+	test('an empty queue list says so', async () => {
+		await mountBuilds(buildsSnapshot([]));
+		expect(text(page.querySelector('p.empty'))).toBe('fonderie lists no queues');
+		expect(page.querySelector('section.queue')).toBeNull();
 	});
 });
 

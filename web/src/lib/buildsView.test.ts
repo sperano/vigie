@@ -97,8 +97,8 @@ test.each([
 	['healthy', 'quiet'],
 	['refused', 'attention'],
 	['unreachable', 'failed'],
-	['probing', 'attention']
-])('a %s builder is %s', (state, want) => {
+	['mystery', 'attention']
+])('a %s builder state is %s', (state, want) => {
 	expect(builderSeverity({ state })).toBe(want);
 });
 
