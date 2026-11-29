@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sperano/vigie/internal/builds"
 	"github.com/sperano/vigie/internal/config"
 	"github.com/sperano/vigie/internal/hidden"
 	"github.com/sperano/vigie/internal/server"
@@ -26,20 +27,32 @@ func serve(cfg config.Config, fetch func(context.Context) []source.Row, sources 
 	if err != nil {
 		return err
 	}
-	srv := newServer(cfg, fetch, sources, hiddenFile)
+	srv, err := newServer(cfg, fetch, sources, hiddenFile)
+	if err != nil {
+		return err
+	}
 	fmt.Fprintln(os.Stderr, "vigie: listening on", ln.Addr())
 	return srv.Serve(ctx, ln)
 }
 
-// newServer wires the server to the sources, the hidden-row file and the
-// embedded web UI.
-func newServer(cfg config.Config, fetch func(context.Context) []source.Row, sources []string, hiddenFile hidden.File) *server.Server {
-	return server.New(server.Options{
+// newServer wires the server to the sources, the hidden-row file, fonderie
+// when configured and the embedded web UI. An unreadable fonderie token
+// file is an error.
+func newServer(cfg config.Config, fetch func(context.Context) []source.Row, sources []string, hiddenFile hidden.File) (*server.Server, error) {
+	opts := server.Options{
 		Fetch:        fetch,
 		Sources:      sources,
 		Now:          time.Now,
 		Interval:     cfg.Interval,
 		UpdateHidden: hiddenFile.Update,
 		Frontend:     web.FS(),
-	})
+	}
+	if cfg.FonderieURL != "" {
+		token := builds.TokenFile(cfg.FonderieTokenFile)
+		if _, err := token(); err != nil {
+			return nil, err
+		}
+		opts.Builds = &builds.Client{BaseURL: cfg.FonderieURL, Token: token}
+	}
+	return server.New(opts), nil
 }

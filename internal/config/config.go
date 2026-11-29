@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -87,6 +88,10 @@ type Config struct {
 	Serve bool
 	// Listen is the server's bind address; set only with Serve.
 	Listen string
+	// FonderieURL and FonderieTokenFile turn the build queue relay on
+	// (vigie serve only): both set, or neither.
+	FonderieURL       string
+	FonderieTokenFile string
 }
 
 // Parse reads flags from args, taking each default from getenv when set.
@@ -114,6 +119,9 @@ func Parse(name string, args []string, getenv func(string) string) (Config, erro
 	if c.Serve && c.Listen == "" {
 		return Config{}, fmt.Errorf("%w: listen address must not be empty", ErrInvalid)
 	}
+	if err := c.checkFonderie(); err != nil {
+		return Config{}, err
+	}
 	if c.LucarneURL != "" && c.LucarneCluster == "" {
 		return Config{}, fmt.Errorf("%w: lucarne cluster must not be empty while the Lucarne URL is set", ErrInvalid)
 	}
@@ -124,6 +132,22 @@ func Parse(name string, args []string, getenv func(string) string) (Config, erro
 		return Config{}, fmt.Errorf("%w: usage interval must be positive, got %s", ErrInvalid, c.UsageInterval)
 	}
 	return c, nil
+}
+
+// checkFonderie refuses half the fonderie settings, and a URL that is not
+// http(s)://host.
+func (c *Config) checkFonderie() error {
+	if (c.FonderieURL == "") != (c.FonderieTokenFile == "") {
+		return fmt.Errorf("%w: set both --fonderie-url and --fonderie-token-file, or neither", ErrInvalid)
+	}
+	if c.FonderieURL == "" {
+		return nil
+	}
+	u, err := url.Parse(c.FonderieURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%w: fonderie URL %q: want http(s)://host", ErrInvalid, c.FonderieURL)
+	}
+	return nil
 }
 
 // register defines c's flags on fs, those of the server when c.Serve is set.
@@ -149,6 +173,8 @@ func (c *Config) register(fs *flag.FlagSet, env *envDefaults) {
 	fs.StringVar(&c.HiddenFile, "hidden-file", env.renamedStr("HIDDEN_FILE", ""), "file of the hidden rows (VIGIE_HIDDEN_FILE; default <user config dir>/vigie/hidden.json)")
 	if c.Serve {
 		fs.StringVar(&c.Listen, "listen", env.str(currentEnvPrefix+"LISTEN", "", DefaultListen), "address the server listens on (VIGIE_LISTEN)")
+		fs.StringVar(&c.FonderieURL, "fonderie-url", env.str("FONDERIE_URL", "", ""), "fonderie's URL, whose build queues the server relays; empty with -fonderie-token-file turns them off (FONDERIE_URL)")
+		fs.StringVar(&c.FonderieTokenFile, "fonderie-token-file", env.str("FONDERIE_TOKEN_FILE", "", ""), "file holding fonderie's API bearer token (FONDERIE_TOKEN_FILE)")
 		return
 	}
 	fs.BoolVar(&c.Once, "once", false, "print one plain-text snapshot and exit")

@@ -100,12 +100,21 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	changed, err := s.events.subscribe()
+	s.serveEvents(w, r, s.events, func() ([]byte, error) {
+		return json.Marshal(s.snapshot(showHidden, hideDone))
+	})
+}
+
+// serveEvents streams a snapshot event of data's JSON on connection and on
+// every signal of b, and a keepalive every KeepaliveInterval, until the
+// client leaves, a write fails or b closes. data returning nil sends nothing.
+func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request, b *broker, data func() ([]byte, error)) {
+	changed, err := b.subscribe()
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	defer s.events.unsubscribe(changed)
+	defer b.unsubscribe(changed)
 	keepalive, stop := s.opts.Tick(KeepaliveInterval)
 	defer stop()
 
@@ -115,7 +124,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	stream := frameWriter{w: w, rc: http.NewResponseController(w)}
-	err = stream.snapshot(s.snapshot(showHidden, hideDone))
+	err = stream.snapshot(data)
 	for err == nil {
 		select {
 		case <-r.Context().Done():
@@ -124,7 +133,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			err = stream.snapshot(s.snapshot(showHidden, hideDone))
+			err = stream.snapshot(data)
 		case <-keepalive:
 			err = stream.write([]byte(keepaliveFrame))
 		}
@@ -137,12 +146,17 @@ type frameWriter struct {
 	rc *http.ResponseController
 }
 
-func (f frameWriter) snapshot(snap Snapshot) error {
-	data, err := json.Marshal(snap)
+// snapshot writes a snapshot event of data's one-line JSON; when it is nil,
+// it only flushes, so that the client sees the stream open.
+func (f frameWriter) snapshot(data func() ([]byte, error)) error {
+	payload, err := data()
 	if err != nil {
 		return err
 	}
-	return f.write(fmt.Appendf(nil, "event: %s\ndata: %s\n\n", snapshotEvent, data))
+	if payload == nil {
+		return f.rc.Flush()
+	}
+	return f.write(fmt.Appendf(nil, "event: %s\ndata: %s\n\n", snapshotEvent, payload))
 }
 
 func (f frameWriter) write(frame []byte) error {

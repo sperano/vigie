@@ -43,6 +43,9 @@ type Options struct {
 	// every other path, except a missing path with a file extension, which
 	// is a 404; nil serves the API alone.
 	Frontend fs.FS
+	// Builds relays fonderie's build queues; nil turns the builds routes
+	// off (404) and features.builds false.
+	Builds Builds
 	// Tick returns a channel that fires every d and a func that stops it;
 	// nil uses a time.Ticker.
 	Tick func(d time.Duration) (<-chan time.Time, func())
@@ -52,10 +55,12 @@ type Options struct {
 type Server struct {
 	opts   Options
 	events *broker
+	builds buildsRelay
 	// life is the server's lifetime, ended by Close; refreshes run under it
 	// rather than under the request that started them.
-	life context.Context
-	end  context.CancelFunc
+	life       context.Context
+	end        context.CancelFunc
+	buildsOnce sync.Once
 
 	// hiddenMu serialises hidden-row updates, so that they are adopted in
 	// the order they were stored.
@@ -85,7 +90,10 @@ func New(opts Options) *Server {
 		opts.Tick = tick
 	}
 	life, end := context.WithCancel(context.Background())
-	return &Server{opts: opts, events: newBroker(opts.MaxStreams), life: life, end: end}
+	return &Server{
+		opts: opts, events: newBroker(opts.MaxStreams), life: life, end: end,
+		builds: buildsRelay{events: newBroker(opts.MaxStreams)},
+	}
 }
 
 func tick(d time.Duration) (<-chan time.Time, func()) {
@@ -94,7 +102,9 @@ func tick(d time.Duration) (<-chan time.Time, func()) {
 }
 
 // Run refreshes now and every Interval until ctx ends or the server closes.
+// The first Run also starts the fonderie stream, which lasts until Close.
 func (s *Server) Run(ctx context.Context) {
+	s.buildsOnce.Do(s.startBuilds)
 	ticks, stop := s.opts.Tick(s.opts.Interval)
 	defer stop()
 	s.Refresh()
@@ -158,11 +168,14 @@ func (s *Server) refresh(done chan struct{}) {
 	s.events.publish()
 }
 
-// Close cancels the running refresh and ends the event streams. The server
-// still answers requests, for a graceful shutdown.
+// Close cancels the running refresh, stops the fonderie stream and ends the
+// event streams. The server still answers requests, for a graceful
+// shutdown.
 func (s *Server) Close() {
 	s.end()
+	s.stopBuilds()
 	s.events.close()
+	s.builds.events.close()
 }
 
 // applyHidden applies change to the stored hidden rows and adopts the

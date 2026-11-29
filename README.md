@@ -124,11 +124,14 @@ JSON, already nested, sorted and counted as the TUI draws it:
 
 | Endpoint | Does |
 | --- | --- |
-| `GET /api/v1/snapshot` | the snapshot: `rows` (source, name (with source, the row's identity), label (the name as shown), origin, depth, guides, mark, state, since, age, detail, target URL, severity, needs you, busy, hidden, hideable: false for a source's error row), `counts`, `fetched_at` (null before the first refresh), `refreshing`, and `error`, the last hidden-row update's error |
+| `GET /api/v1/snapshot` | the snapshot: `rows` (source, name (with source, the row's identity), label (the name as shown), origin, depth, guides, mark, state, since, age, detail, target URL, severity, needs you, busy, hidden, hideable: false for a source's error row), `counts`, `fetched_at` (null before the first refresh), `refreshing`, `error`, the last hidden-row update's error, and `features` (`builds`: whether the builds routes relay fonderie) |
 | `GET /api/v1/events` | Server-Sent Events: a `snapshot` event with the whole snapshot on connection, when a refresh starts or ends, and when a row is hidden or unhidden; a `: keepalive` comment every 15 s. A client that falls behind gets the latest snapshot, not every one |
 | `POST /api/v1/refresh` | starts a refresh, or joins the running one (never two at once); answers `202` with the snapshot at once, and the new one arrives on the event stream. Within 10 s of the last refresh's end it starts none and answers `429` with `Retry-After` |
 | `PUT /api/v1/hidden/{source}/{name}` | hides a row of the last refresh: `204`; `404` for an unknown row, `409` for a source's error row, `500` when the hidden file cannot be read or written |
 | `DELETE /api/v1/hidden/{source}/{name}` | unhides a row: `204` |
+| `GET /api/v1/builds` | fonderie's build queue snapshot (below), as fonderie sent it, `builders` included: the latest the server's stream delivered, served from memory; `503` until the first one arrived, `502` with fonderie's error once the stream has been down for more than a minute |
+| `GET /api/v1/builds/events` | Server-Sent Events: a `snapshot` event with fonderie's latest snapshot on connection (none before the first), then each one fonderie sends; a `: keepalive` comment every 15 s. A client that falls behind gets the latest, not every one |
+| `DELETE /api/v1/builds/{id}` | cancels a build: forwarded to fonderie with the `X-Authentik-Username` header the proxy sets as `X-Fonderie-Actor` (none when absent); fonderie's `200`, `400`, `404` or `409` and its JSON body are relayed as they are, anything else (fonderie unreachable, a refused token) is a `502` |
 | `GET /healthz` | `200` while the process is up |
 | `GET /readyz` | `200` once the first refresh is done, else `503` |
 
@@ -138,6 +141,23 @@ Kelos Task rows out, as `d` does. The two combine freely. Path segments are
 URL-encoded (`/api/v1/hidden/pr/vigie%233`). Each refresh is cut off after a
 minute. SIGTERM or an interrupt ends the event streams and shuts down
 gracefully.
+
+#### Image builds
+
+With `--fonderie-url` and `--fonderie-token-file` set, the server relays
+[fonderie](https://github.com/sperano/fonderie), the image build queue: it
+keeps one connection to fonderie's event stream for its whole life
+(reconnecting after 1 s, doubling to 30 s), keeps the latest snapshot in
+memory, and serves it on the `/api/v1/builds` routes above. The token file
+holds fonderie's API bearer token; it is read at start (an unreadable or
+empty file stops `vigie serve`) and again on every call, so a rotated token
+is picked up. Setting one of the two flags without the other stops `vigie
+serve` at start. With neither, the builds routes answer `404`
+`{"error": "builds not configured"}`; the snapshot's `features.builds`
+says which, so the web UI shows its Builds tab only when it is `true`.
+The token never leaves the server: no answer, error or log carries it.
+Every caller of the builds routes can see every build and cancel any of
+them: the forward-auth in front of `vigie.spe.quebec` is the only gate.
 
 The server leaves out local Claude sessions: a pod has no
 `~/.claude/sessions`, and a browser cannot switch tmux panes. It keeps its
@@ -298,6 +318,8 @@ variable when the new name is unset.
 | `--hidden-file` | `VIGIE_HIDDEN_FILE` | `<user config dir>/vigie/hidden.json` (`~/.config` on Linux, `~/Library/Application Support` on macOS) |
 | `--once` | | off |
 | `--listen` (`vigie serve` only) | `VIGIE_LISTEN` | `:8080` |
+| `--fonderie-url` (`vigie serve` only; with `--fonderie-token-file`, or neither) | `FONDERIE_URL` | empty: no builds |
+| `--fonderie-token-file` (`vigie serve` only) | `FONDERIE_TOKEN_FILE` | empty |
 
 The Vikunja token comes from `VIKUNJA_API_TOKEN`, else from the
 `token-namespace`/`token-secret` Secret's `token-key`, read through the

@@ -17,6 +17,13 @@ type Snapshot struct {
 	// Usage are the account usage readings the header shows, by name; they
 	// are not in Rows nor counted.
 	Usage []Row `json:"usage"`
+	// Features are the optional parts of the server the UI may show.
+	Features Features `json:"features"`
+}
+
+// Features says which optional routes the server answers.
+type Features struct {
+	Builds bool `json:"builds"` // the /api/v1/builds routes relay fonderie
 }
 
 // Counts are the header counts; hidden rows are left out of the others.
@@ -61,6 +68,7 @@ func (s *Server) snapshot(showHidden, hideDone bool) Snapshot {
 	snap.Counts = Counts{NeedYou: b.Counts.NeedYou, Busy: b.Counts.Busy, Idle: b.Counts.Idle, Hidden: b.Counts.Hidden, Done: b.Counts.Done}
 	snap.Rows = newRows(b.Entries)
 	snap.Usage = newRows(b.Usage)
+	snap.Features = Features{Builds: s.opts.Builds != nil}
 	return snap
 }
 
