@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 )
 
@@ -139,7 +139,7 @@ func TestClientCancel(t *testing.T) {
 				}
 				return
 			}
-			if got := <-f.actors; strings.Join(got, ",") != strings.Join(tt.wantActors, ",") {
+			if got := <-f.actors; !slices.Equal(got, tt.wantActors) {
 				t.Errorf("actor headers = %q, want %q", got, tt.wantActors)
 			}
 		})

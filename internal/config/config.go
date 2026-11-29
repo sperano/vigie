@@ -173,7 +173,7 @@ func (c *Config) register(fs *flag.FlagSet, env *envDefaults) {
 	fs.StringVar(&c.HiddenFile, "hidden-file", env.renamedStr("HIDDEN_FILE", ""), "file of the hidden rows (VIGIE_HIDDEN_FILE; default <user config dir>/vigie/hidden.json)")
 	if c.Serve {
 		fs.StringVar(&c.Listen, "listen", env.str(currentEnvPrefix+"LISTEN", "", DefaultListen), "address the server listens on (VIGIE_LISTEN)")
-		fs.StringVar(&c.FonderieURL, "fonderie-url", env.str("FONDERIE_URL", "", ""), "fonderie's URL, whose build queues the server relays; empty with -fonderie-token-file turns them off (FONDERIE_URL)")
+		fs.StringVar(&c.FonderieURL, "fonderie-url", env.str("FONDERIE_URL", "", ""), "fonderie's URL, whose build queues the server relays; set both it and -fonderie-token-file, or neither to turn builds off (FONDERIE_URL)")
 		fs.StringVar(&c.FonderieTokenFile, "fonderie-token-file", env.str("FONDERIE_TOKEN_FILE", "", ""), "file holding fonderie's API bearer token (FONDERIE_TOKEN_FILE)")
 		return
 	}

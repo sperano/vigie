@@ -85,7 +85,9 @@ func (c *Client) sleep(ctx context.Context, d time.Duration) error {
 }
 
 // connect reads one connection until it fails, reporting whether it
-// delivered a snapshot; the error is never nil.
+// delivered a snapshot; the error is never nil. The idle timeout covers the
+// wait for the answer's headers too, so a fonderie that never answers is
+// dropped like a silent one.
 func (c *Client) connect(ctx context.Context, out chan<- Snapshot) (bool, error) {
 	connCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -94,6 +96,17 @@ func (c *Client) connect(ctx context.Context, out chan<- Snapshot) (bool, error)
 		return false, err
 	}
 	req.Header.Set("Accept", contentEventStream)
+	idle := newIdleTimer(c.idleTimeout(), cancel)
+	defer idle.stop()
+	delivered, err := c.exchange(ctx, req, idle.reset, out)
+	if idle.fired() {
+		return delivered, errStreamIdle
+	}
+	return delivered, err
+}
+
+// exchange sends the stream request and reads its events.
+func (c *Client) exchange(ctx context.Context, req *http.Request, heard func(), out chan<- Snapshot) (bool, error) {
 	client := c.StreamHTTP
 	if client == nil {
 		client = &http.Client{}
@@ -107,13 +120,8 @@ func (c *Client) connect(ctx context.Context, out chan<- Snapshot) (bool, error)
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 		return false, newError(resp.StatusCode, body)
 	}
-	idle := newIdleTimer(c.idleTimeout(), cancel)
-	defer idle.stop()
-	delivered, err := readEvents(ctx, resp.Body, idle.reset, out)
-	if idle.fired() {
-		return delivered, errStreamIdle
-	}
-	return delivered, err
+	heard()
+	return readEvents(ctx, resp.Body, heard, out)
 }
 
 func (c *Client) idleTimeout() time.Duration {

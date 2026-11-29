@@ -17,6 +17,12 @@ const (
 	snapB = `{"generatedAt":"2026-11-28T12:01:00Z","builders":[],"queues":[]}`
 	// testIdle is short so that the silent-stream test ends quickly.
 	testIdle = 20 * time.Millisecond
+	// liveIdle and keepaliveEvery keep a connection alive for
+	// keepaliveCount keepalives, several idle timeouts in all, with a wide
+	// margin between two keepalives and the timeout.
+	liveIdle       = 200 * time.Millisecond
+	keepaliveEvery = 20 * time.Millisecond
+	keepaliveCount = 30
 )
 
 // scriptedEvents answers each connection to the event stream with the next
@@ -197,6 +203,48 @@ func TestStreamSilentConnection(t *testing.T) {
 	h := newStreamHarness(t, func(c *Client) { c.IdleTimeout = testIdle }, silent)
 	if _, err := h.failure(t); !errors.Is(err, errStreamIdle) {
 		t.Errorf("err = %v, want errStreamIdle", err)
+	}
+}
+
+func TestStreamNoAnswer(t *testing.T) {
+	t.Parallel()
+	mute := func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+	h := newStreamHarness(t, func(c *Client) { c.IdleTimeout = testIdle }, mute)
+	if _, err := h.failure(t); !errors.Is(err, errStreamIdle) {
+		t.Errorf("err = %v, want errStreamIdle", err)
+	}
+}
+
+func TestStreamKeepalivesKeepItOpen(t *testing.T) {
+	t.Parallel()
+	chatty := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentEventStream)
+		rc := http.NewResponseController(w)
+		tick := time.NewTicker(keepaliveEvery)
+		defer tick.Stop()
+		for range keepaliveCount {
+			_, _ = fmt.Fprint(w, ": keepalive\n\n")
+			_ = rc.Flush()
+			<-tick.C
+		}
+		_, _ = fmt.Fprint(w, snapshotFrame(snapA))
+	}
+	h := newStreamHarness(t, func(c *Client) { c.IdleTimeout = liveIdle }, chatty)
+	if got := h.snapshot(t); string(got.Raw) != snapA {
+		t.Errorf("snapshot = %s, want %s", got.Raw, snapA)
+	}
+	if _, err := h.failure(t); !errors.Is(err, errStreamEnded) {
+		t.Errorf("err = %v, want errStreamEnded, not errStreamIdle", err)
+	}
+}
+
+func TestIdleTimeoutDefault(t *testing.T) {
+	t.Parallel()
+	if got, want := (&Client{}).idleTimeout(), 45*time.Second; got != want {
+		t.Errorf("default idle timeout = %s, want %s", got, want)
+	}
+	if got := (&Client{IdleTimeout: testIdle}).idleTimeout(); got != testIdle {
+		t.Errorf("set idle timeout = %s, want %s", got, testIdle)
 	}
 }
 

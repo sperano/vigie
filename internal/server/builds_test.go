@@ -5,10 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -23,6 +23,8 @@ const (
 	fonderieToken   = "fonderie-token"
 	runningID       = "20261128-120000-ab12"
 	finishedID      = "20261127-090000-cd34"
+	badID           = "bad"
+	badBuildID      = `{"error":"bad build id"}`
 	cancelledBody   = `{"id":"` + runningID + `","state":"cancelled","cancelledBy":"eric"}`
 	notCancellable  = `{"error":"not cancellable","state":"succeeded"}`
 	buildNotFound   = `{"error":"build not found"}`
@@ -61,6 +63,9 @@ func (f *fakeFonderie) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.actors <- r.Header.Values(builds.ActorHeader)
 		w.WriteHeader(http.StatusConflict)
 		_, _ = io.WriteString(w, notCancellable)
+	case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/builds/"+badID:
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, badBuildID)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, buildNotFound)
@@ -324,6 +329,7 @@ func TestBuildsNoStreamAfterClose(t *testing.T) {
 	h := newHarness(t, func(o *Options) { o.Builds = fake })
 	h.srv.Close()
 	h.srv.Run(t.Context()) // returns at once: the server is closed
+	h.srv.builds.done.Wait()
 	if n := fake.calls.Load(); n != 0 {
 		t.Errorf("Stream called %d times after Close, want 0", n)
 	}
@@ -388,6 +394,7 @@ func TestBuildCancelRelay(t *testing.T) {
 		{name: "finished", id: finishedID, actor: "eric", setActor: true, wantActors: []string{"eric"},
 			wantCode: http.StatusConflict, wantBody: notCancellable},
 		{name: "unknown", id: "nope", wantCode: http.StatusNotFound, wantBody: buildNotFound},
+		{name: "bad id", id: badID, wantCode: http.StatusBadRequest, wantBody: badBuildID},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -402,10 +409,10 @@ func TestBuildCancelRelay(t *testing.T) {
 			if rec.Code != tt.wantCode || rec.Body.String() != tt.wantBody {
 				t.Errorf("DELETE = %d %s, want %d %s", rec.Code, rec.Body, tt.wantCode, tt.wantBody)
 			}
-			if tt.wantCode == http.StatusNotFound {
+			if tt.wantCode == http.StatusNotFound || tt.wantCode == http.StatusBadRequest {
 				return
 			}
-			if got := <-bh.fonderie.actors; fmt.Sprint(got) != fmt.Sprint(tt.wantActors) {
+			if got := <-bh.fonderie.actors; !slices.Equal(got, tt.wantActors) {
 				t.Errorf("fonderie's actor headers = %q, want %q", got, tt.wantActors)
 			}
 		})
