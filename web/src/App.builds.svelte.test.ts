@@ -201,7 +201,13 @@ describe('tab bar', () => {
 		expect(line?.classList.contains('error')).toBe(true);
 	});
 
-	test('a modified click on a tab leaves it to the browser', async () => {
+	test.each<[string, MouseEventInit]>([
+		['ctrl', { ctrlKey: true }],
+		['meta', { metaKey: true }],
+		['shift', { shiftKey: true }],
+		['alt', { altKey: true }],
+		['middle-button', { button: 1 }]
+	])('a %s click on a tab leaves it to the browser', async (_name, modifier) => {
 		router = new FakeRouter('/');
 		await mountApp();
 		const tab = page.querySelector<HTMLAnchorElement>('nav a[href="/builds"]')!;
@@ -215,9 +221,7 @@ describe('tab bar', () => {
 		};
 		window.addEventListener('click', settleClick);
 		try {
-			tab.dispatchEvent(
-				new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })
-			);
+			tab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifier }));
 		} finally {
 			window.removeEventListener('click', settleClick);
 		}
