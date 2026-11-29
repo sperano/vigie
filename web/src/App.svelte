@@ -17,19 +17,27 @@
 	import { onMount } from 'svelte';
 	import AppBar from './AppBar.svelte';
 	import BoardTable from './BoardTable.svelte';
+	import BuildsPage from './BuildsPage.svelte';
+	import TabBar from './TabBar.svelte';
 	import { isRefusal, TooSoonError, type Api, type Layout } from './lib/api';
+	import { createBuildsApi, type BuildsApi } from './lib/buildsApi';
 	import { filterRows, type FilterKind } from './lib/filter';
 	import { documentTitle } from './lib/format';
 	import { actionOf, KEY_HELP, type Action } from './lib/keys';
 	import { LiveBoard, type Connection, type OpenStream, type Timer } from './lib/live';
 	import type { Snapshot } from './lib/model';
+	import { browserRouter, ROUTE_PATHS, routeOf, type Route, type Router } from './lib/route';
 	import { moveTo, reselect } from './lib/selection';
 	import * as status from './lib/status';
 
 	const NO_COUNTS = { needYou: 0, busy: 0, idle: 0, hidden: 0, done: 0 };
+	/** What /builds says when the server does not relay fonderie. */
+	const BUILDS_OFF = 'image builds are not configured on this server';
 
 	interface Props {
 		api: Api;
+		buildsApi?: BuildsApi;
+		router?: Router;
 		/** Opens url in a new tab and says whether the browser let it. */
 		openUrl?: (url: string) => boolean;
 		now?: () => number;
@@ -37,7 +45,19 @@
 		timer?: Timer;
 	}
 
-	let { api, openUrl = openInNewTab, now = Date.now, openStream, timer }: Props = $props();
+	let {
+		api,
+		buildsApi = createBuildsApi(),
+		router = browserRouter,
+		openUrl = openInNewTab,
+		now = Date.now,
+		openStream,
+		timer
+	}: Props = $props();
+
+	// The page starts on the tab of its URL, then follows the tab bar and history.
+	// svelte-ignore state_referenced_locally
+	let route = $state<Route>(routeOf(router.path()));
 
 	let snapshot = $state<Snapshot>();
 	let showHidden = $state(false);
@@ -51,6 +71,7 @@
 
 	const rows = $derived(filterRows(snapshot?.rows ?? [], filter));
 	const counts = $derived(snapshot?.counts ?? NO_COUNTS);
+	const buildsOn = $derived(snapshot?.features.builds ?? false);
 	const statusText = $derived(
 		status.statusLine({
 			connection,
@@ -82,11 +103,19 @@
 		live.start({ showHidden, hideDone });
 		time = now();
 		const ticker = setInterval(() => (time = now()), TICK_MS);
+		const unlisten = router.listen(() => (route = routeOf(router.path())));
 		return () => {
 			clearInterval(ticker);
+			unlisten();
 			live?.stop();
 		};
 	});
+
+	function navigate(to: Route): void {
+		if (to === route) return;
+		router.push(ROUTE_PATHS[to]);
+		route = to;
+	}
 
 	function open(): void {
 		const row = rows[selected];
@@ -171,11 +200,21 @@
 		void toggleHidden();
 	}
 
+	function pressesItself(target: EventTarget | null): boolean {
+		return (
+			target instanceof HTMLButtonElement ||
+			(target instanceof HTMLAnchorElement && target.closest('nav') !== null)
+		);
+	}
+
 	function onkeydown(event: KeyboardEvent): void {
+		// The board's keys act on the board alone.
+		if (route !== 'agents') return;
 		const action = actionOf(event);
 		if (!action) return;
-		// Enter on a button presses it, rather than opening the selected row.
-		if (action.kind === 'open' && event.target instanceof HTMLButtonElement) return;
+		// Enter on a button presses it, and on a tab follows it, rather than
+		// opening the selected row.
+		if (action.kind === 'open' && pressesItself(event.target)) return;
 		event.preventDefault();
 		run(action);
 	}
@@ -187,48 +226,75 @@
 	<title>{documentTitle(counts)}</title>
 </svelte:head>
 
-<div class="app">
-	<AppBar
-		{counts}
-		usage={snapshot?.usage ?? []}
-		{filter}
-		fetchedAt={snapshot?.fetchedAt}
-		now={time}
-		refreshing={snapshot?.refreshing ?? false}
-		{showHidden}
-		{hideDone}
-		onrefresh={() => run({ kind: 'refresh' })}
-		ontogglehidden={() => run({ kind: 'showHidden' })}
-		ontoggledone={() => run({ kind: 'hideDone' })}
-		onfilter={toggleFilter}
-	/>
-	<main>
-		<BoardTable
-			bind:this={table}
-			{rows}
-			{selected}
+{#snippet nav()}
+	<TabBar {route} builds={buildsOn} onnavigate={navigate} />
+{/snippet}
+
+{#if route === 'builds' && buildsOn}
+	<BuildsPage api={buildsApi} {nav} {now} {time} {openStream} {timer} />
+{:else if route === 'builds'}
+	<div class="off">
+		<header>{@render nav()}</header>
+		<p role="status">
+			{snapshot === undefined ? status.STATUS_CONNECTING : BUILDS_OFF}
+		</p>
+	</div>
+{:else}
+	<div class="app">
+		<AppBar
+			{nav}
+			{counts}
+			usage={snapshot?.usage ?? []}
+			{filter}
+			fetchedAt={snapshot?.fetchedAt}
 			now={time}
-			empty={snapshot !== undefined && !snapshot.refreshing}
-			onselect={(i) => (selected = i)}
-			onhide={hideRow}
+			refreshing={snapshot?.refreshing ?? false}
+			{showHidden}
+			{hideDone}
+			onrefresh={() => run({ kind: 'refresh' })}
+			ontogglehidden={() => run({ kind: 'showHidden' })}
+			ontoggledone={() => run({ kind: 'hideDone' })}
+			onfilter={toggleFilter}
 		/>
-	</main>
-	<footer>
-		<div class="status" class:error={status.hasError(statusText)} role="status">
-			{statusText}
-		</div>
-		<ul class="help" aria-label="keyboard shortcuts">
-			{#each KEY_HELP as hint (hint.does)}
-				<li>
-					{#each hint.keys as key (key)}<kbd>{key}</kbd>{/each}
-					<span class="does">{hint.does}</span>
-				</li>
-			{/each}
-		</ul>
-	</footer>
-</div>
+		<main>
+			<BoardTable
+				bind:this={table}
+				{rows}
+				{selected}
+				now={time}
+				empty={snapshot !== undefined && !snapshot.refreshing}
+				onselect={(i) => (selected = i)}
+				onhide={hideRow}
+			/>
+		</main>
+		<footer>
+			<div class="status" class:error={status.hasError(statusText)} role="status">
+				{statusText}
+			</div>
+			<ul class="help" aria-label="keyboard shortcuts">
+				{#each KEY_HELP as hint (hint.does)}
+					<li>
+						{#each hint.keys as key (key)}<kbd>{key}</kbd>{/each}
+						<span class="does">{hint.does}</span>
+					</li>
+				{/each}
+			</ul>
+		</footer>
+	</div>
+{/if}
 
 <style>
+	.off header {
+		padding: var(--space-3) var(--space-6);
+		background: var(--color-header);
+		color: var(--color-on-header);
+	}
+
+	.off p {
+		padding: var(--space-4) var(--space-6);
+		color: var(--color-muted);
+	}
+
 	.app {
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr) auto;

@@ -34,6 +34,7 @@ export function snapshot(rows: readonly Row[], fields: Partial<Snapshot> = {}): 
 		counts: { needYou: 0, busy: 0, idle: 0, hidden: 0, done: 0 },
 		rows,
 		usage: [],
+		features: { builds: false },
 		...fields
 	};
 }
@@ -75,6 +76,7 @@ export function snapshotJSON(s: Snapshot): Record<string, unknown> {
 			done: s.counts.done
 		},
 		rows: s.rows.map(rowJSON),
-		usage: s.usage.map(rowJSON)
+		usage: s.usage.map(rowJSON),
+		features: { builds: s.features.builds }
 	};
 }

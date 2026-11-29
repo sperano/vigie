@@ -1,34 +1,41 @@
 // Checks the server's JSON before the page relies on it: a snapshot of
 // another shape (an older or newer server) fails with what is wrong, rather
 // than drawing undefined cells.
-import { SEVERITIES, type Counts, type Row, type Severity, type Snapshot } from './model';
+import {
+	SEVERITIES,
+	type Counts,
+	type Features,
+	type Row,
+	type Severity,
+	type Snapshot
+} from './model';
 
 export class DecodeError extends Error {
 	override name = 'DecodeError';
 }
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
-function object(value: unknown, path: string): Fields {
+export function object(value: unknown, path: string): Fields {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
 		throw new DecodeError(`${path} is not an object`);
 	}
 	return value as Fields;
 }
 
-function string(o: Fields, key: string, path: string): string {
+export function string(o: Fields, key: string, path: string): string {
 	const v = o[key];
 	if (typeof v !== 'string') throw new DecodeError(`${path}.${key} is not a string`);
 	return v;
 }
 
-function boolean(o: Fields, key: string, path: string): boolean {
+export function boolean(o: Fields, key: string, path: string): boolean {
 	const v = o[key];
 	if (typeof v !== 'boolean') throw new DecodeError(`${path}.${key} is not a boolean`);
 	return v;
 }
 
-function count(o: Fields, key: string, path: string): number {
+export function count(o: Fields, key: string, path: string): number {
 	const v = o[key];
 	if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) {
 		throw new DecodeError(`${path}.${key} is not a count`);
@@ -37,7 +44,7 @@ function count(o: Fields, key: string, path: string): number {
 }
 
 /** An RFC 3339 time or null, as milliseconds since the epoch or undefined. */
-function optionalTime(o: Fields, key: string, path: string): number | undefined {
+export function optionalTime(o: Fields, key: string, path: string): number | undefined {
 	const v = o[key];
 	if (v === null) return undefined;
 	const ms = typeof v === 'string' ? Date.parse(v) : NaN;
@@ -80,7 +87,7 @@ function hasControl(s: string): boolean {
  * from Kelos Tasks' results and prompts, so anything else (a javascript: URL)
  * becomes no target rather than script run on this page's origin.
  */
-function webTarget(o: Fields, key: string, path: string): string {
+export function webTarget(o: Fields, key: string, path: string): string {
 	const v = string(o, key, path);
 	const kept = WEB_URL.test(v) && !BAD_ESCAPE.test(v) && !hasControl(v) && URL.canParse(v);
 	return kept ? v : '';
@@ -126,6 +133,11 @@ function decodeRows(o: Fields, key: string, path: string): Row[] {
 	return rows.map((r, i) => decodeRow(r, `${path}.${key}[${i}]`));
 }
 
+function decodeFeatures(value: unknown, path: string): Features {
+	const o = object(value, path);
+	return { builds: boolean(o, 'builds', path) };
+}
+
 /** Decodes a snapshot, throwing a DecodeError that says what is wrong. */
 export function decodeSnapshot(value: unknown): Snapshot {
 	const path = 'snapshot';
@@ -138,6 +150,7 @@ export function decodeSnapshot(value: unknown): Snapshot {
 		error: string(o, 'error', path),
 		counts: decodeCounts(o['counts'], `${path}.counts`),
 		rows,
-		usage
+		usage,
+		features: decodeFeatures(o['features'], `${path}.features`)
 	};
 }

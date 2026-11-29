@@ -1,10 +1,13 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { APP_NAME, formatTime, updatedText } from './lib/format';
 	import { FILTER_LABELS, type FilterKind } from './lib/filter';
 	import type { Counts, Row } from './lib/model';
 	import UsageList from './UsageList.svelte';
 
 	interface Props {
+		/** The tab bar. */
+		nav: Snippet;
 		counts: Counts;
 		/** The account usage readings, shown here rather than as rows. */
 		usage: readonly Row[];
@@ -25,6 +28,7 @@
 	}
 
 	let {
+		nav,
 		counts,
 		usage,
 		filter,
@@ -48,6 +52,7 @@
 
 <header>
 	<h1>{APP_NAME}</h1>
+	{@render nav()}
 	<ul class="badges" aria-label="counts">
 		{#each badges as badge (badge.kind)}
 			<li class="badge {badge.kind}" class:active={badge.count > 0}>

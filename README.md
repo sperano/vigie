@@ -187,6 +187,22 @@ or a file of the UI loads the UI, except a missing file with an extension
 (an asset an old page names), which is a 404. Only `http` and `https`
 targets become links or open on enter.
 
+With the builds routes on, the header's tab bar adds a **Builds** tab
+(`/builds`; the board is **Agents**, `/`), live from
+`/api/v1/builds/events` with the stream's state in its header (connected,
+reconnecting, or fonderie down when the server answers `502`): a chip per
+builder (platform, fonderie's state, since when, the workers when healthy,
+the probe's error on hover), then a card per queue, those with a running or
+pending build first, then by image and environment. A card lists its running
+and pending builds (ref, short SHA, source and requester, ages, attempt,
+Task, and for a pending one its state, due time, reason and merged
+requests), each with a **Cancel** button that asks to confirm before the
+`DELETE`; a refused cancel's message stays in the card for 5 s. Its last
+finished builds are folded under **Recent**, with a failure's step and
+error and the pin pull request's link; an empty queue says `idle` and its
+last completion. The page only draws what fonderie sends: it starts,
+reruns or submits no build. The board's keys do nothing there.
+
 `go build` and `go install` embed a placeholder page that says the UI was
 not built. To embed the UI, build it first, then build with the `webdist`
 tag:

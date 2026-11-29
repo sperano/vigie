@@ -89,7 +89,8 @@ const TEXT_PAIRS: [text: string, background: string][] = [
 		'on-header',
 		bg
 	]),
-	['header-muted', 'header']
+	// The header's muted text, and a tab of the tab bar under the pointer.
+	...['header', 'badge'].map((bg): [string, string] => ['header-muted', bg])
 ];
 /** Marks, borders of controls and the focus rings. */
 const GRAPHIC_PAIRS: [graphic: string, background: string][] = [
