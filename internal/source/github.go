@@ -19,6 +19,8 @@ const (
 	stateChecksRun   = "checks running"
 	stateChanges     = "changes requested"
 	stateReview      = "awaiting your review"
+	// dependabotAuthor is Dependabot's search qualifier value.
+	dependabotAuthor = "app/dependabot"
 )
 
 const prQuery = `
@@ -83,9 +85,23 @@ type GitHub struct {
 	Now       func() time.Time
 }
 
-// Fetch lists open PRs in the owner's non-archived repositories.
+// Fetch lists open PRs in the owner's non-archived repositories, except
+// Dependabot's (Dependabot lists them).
 func (g GitHub) Fetch(ctx context.Context) ([]Row, error) {
-	query := fmt.Sprintf("is:pr is:open owner:%s archived:false", g.Owner)
+	return g.search(ctx, "-author:"+dependabotAuthor, SourcePR)
+}
+
+// Dependabot lists Dependabot's open PRs in the owner's non-archived
+// repositories, as their own row type: a separate search, so that they
+// neither crowd other PRs out of the first PRSearchLimit nor get crowded out.
+func (g GitHub) Dependabot(ctx context.Context) ([]Row, error) {
+	return g.search(ctx, "author:"+dependabotAuthor, SourceDependabot)
+}
+
+// search lists the open PRs matching the owner's base query and author, as
+// rows of src.
+func (g GitHub) search(ctx context.Context, author, src string) ([]Row, error) {
+	query := fmt.Sprintf("is:pr is:open owner:%s archived:false %s", g.Owner, author)
 	var res prSearch
 	vars := map[string]any{"q": query, "n": PRSearchLimit}
 	if err := g.graphQL(ctx, prQuery, vars, &res); err != nil {
@@ -95,7 +111,7 @@ func (g GitHub) Fetch(ctx context.Context) ([]Row, error) {
 	var rows []Row
 	for _, pr := range res.Search.Nodes {
 		if pr != nil && pr.URL != "" {
-			rows = append(rows, prRow(*pr, stale))
+			rows = append(rows, prRow(*pr, src, stale))
 		}
 	}
 	return rows, nil
@@ -137,7 +153,7 @@ func agentVariant(pr pullRequest) string {
 	return ""
 }
 
-func prRow(pr pullRequest, stale Staleness) Row {
+func prRow(pr pullRequest, src string, stale Staleness) Row {
 	state, needsYou, busy := prState(pr)
 	title := pr.Title
 	if variant := agentVariant(pr); variant != "" {
@@ -148,7 +164,7 @@ func prRow(pr pullRequest, stale Staleness) Row {
 		state, needsYou = StateStale, false
 	}
 	return Row{
-		Source:     SourcePR,
+		Source:     src,
 		Origin:     OriginGitHub,
 		Name:       pr.Repository.Name + "#" + strconv.Itoa(pr.Number),
 		State:      state,

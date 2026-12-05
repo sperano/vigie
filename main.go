@@ -143,9 +143,9 @@ func buildSources(cfg config.Config) ([]source.Named, error) {
 	sources := []source.Named{
 		{Name: source.SourceKelosSession, Fetch: kelos.Sessions},
 		{Name: source.SourceKelosTask, Fetch: kelos.Tasks},
-		{Name: source.SourcePR, Fetch: github.Fetch},
-		{Name: source.SourceVikunja, Fetch: vikunja.Fetch},
 	}
+	sources = append(sources, githubSources(github)...)
+	sources = append(sources, source.Named{Name: source.SourceVikunja, Fetch: vikunja.Fetch})
 	if usage := usageSource(cfg, kube, httpClient); usage != nil {
 		sources = append(sources, source.Named{Name: source.SourceUsage, Fetch: usage.Fetch})
 	}
@@ -153,6 +153,15 @@ func buildSources(cfg config.Config) ([]source.Named, error) {
 		return sources, nil
 	}
 	return append([]source.Named{{Name: source.SourceLocal, Fetch: fetchLocal}}, sources...), nil
+}
+
+// githubSources lists the two PR sources: other PRs, then Dependabot's, each
+// from its own search.
+func githubSources(github source.GitHub) []source.Named {
+	return []source.Named{
+		{Name: source.SourcePR, Fetch: github.Fetch},
+		{Name: source.SourceDependabot, Fetch: github.Dependabot},
+	}
 }
 
 // usageSource reports the agents' account limits, or nil when no account

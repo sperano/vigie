@@ -16,7 +16,9 @@ const (
 	SourceKelosSession = "kelos session"
 	SourceKelosTask    = "kelos task"
 	SourcePR           = "pr"
-	SourceVikunja      = "vikunja"
+	// SourceDependabot rows are Dependabot's PRs, kept out of SourcePR.
+	SourceDependabot = "dependabot"
+	SourceVikunja    = "vikunja"
 	// SourceUsage rows are the subscription limits of the agents' accounts.
 	SourceUsage = "usage"
 )
@@ -113,7 +115,7 @@ func defaultOrigin(source string) string {
 		return OriginLocal
 	case SourceKelosSession, SourceUsage:
 		return OriginKelos
-	case SourcePR:
+	case SourcePR, SourceDependabot:
 		return OriginGitHub
 	case SourceVikunja:
 		return OriginVikunja

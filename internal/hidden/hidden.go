@@ -86,8 +86,8 @@ func (s Set) Equal(other Set) bool {
 }
 
 // truncatedAt is the row count at which a source may have left rows out:
-// the PR search returns its first PRSearchLimit hits only.
-var truncatedAt = map[string]int{source.SourcePR: source.PRSearchLimit}
+// each PR search returns its first PRSearchLimit hits only.
+var truncatedAt = map[string]int{source.SourcePR: source.PRSearchLimit, source.SourceDependabot: source.PRSearchLimit}
 
 // Prune forgets the entries whose source was read in full and no longer
 // lists them (a merged PR, a finished task), so that a later row reusing

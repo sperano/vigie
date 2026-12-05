@@ -111,11 +111,42 @@ func TestEqual(t *testing.T) {
 
 // fullPRPage is a PR search that hit its limit, without prRow.
 func fullPRPage() []source.Row {
+	return fullSearchPage(source.SourcePR)
+}
+
+// fullSearchPage is a src search that hit its limit, without vigie#3.
+func fullSearchPage(src string) []source.Row {
 	rows := make([]source.Row, source.PRSearchLimit)
 	for i := range rows {
-		rows[i] = source.Row{Source: source.SourcePR, Name: "other#" + strconv.Itoa(i)}
+		rows[i] = source.Row{Source: src, Name: "other#" + strconv.Itoa(i)}
 	}
 	return rows
+}
+
+func TestPruneDependabot(t *testing.T) {
+	t.Parallel()
+	bump := source.Row{Source: source.SourceDependabot, Name: "vigie#3"}
+	set := New(entryOf(bump))
+	tests := []struct {
+		name     string
+		rows     []source.Row
+		wantKept []Entry
+	}{
+		{"listed", []source.Row{bump}, []Entry{entryOf(bump)}},
+		{"merged", nil, []Entry{}},
+		{"a PR row of the same name does not keep it", []source.Row{prRow}, []Entry{}},
+		{"search cut short", fullSearchPage(source.SourceDependabot), []Entry{entryOf(bump)}},
+		{"search one short of its limit", fullSearchPage(source.SourceDependabot)[1:], []Entry{}},
+		{"only the PR search cut short", fullPRPage(), []Entry{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := set.Prune(tt.rows).Entries(); !slices.Equal(nonNil(got), tt.wantKept) {
+				t.Errorf("kept %v, want %v", got, tt.wantKept)
+			}
+		})
+	}
 }
 
 func TestPrune(t *testing.T) {

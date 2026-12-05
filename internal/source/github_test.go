@@ -72,7 +72,7 @@ func TestPRRowStates(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			row := prRow(decode[pullRequest](t, prObj(tt.pr)), testStaleness())
+			row := prRow(decode[pullRequest](t, prObj(tt.pr)), SourcePR, testStaleness())
 			if row.State != tt.wantState || row.NeedsYou != tt.wantNeeds || row.Busy != tt.wantBusy {
 				t.Errorf("state=%q needs=%v busy=%v", row.State, row.NeedsYou, row.Busy)
 			}
@@ -100,7 +100,7 @@ func TestPRRowDetail(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			row := prRow(decode[pullRequest](t, prObj(prOpts{labels: tt.labels})), testStaleness())
+			row := prRow(decode[pullRequest](t, prObj(prOpts{labels: tt.labels})), SourcePR, testStaleness())
 			if row.Detail != tt.want {
 				t.Errorf("detail = %q, want %q", row.Detail, tt.want)
 			}
@@ -128,7 +128,7 @@ func TestPRRowStaleness(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			row := prRow(decode[pullRequest](t, prObj(tt.pr)), testStaleness())
+			row := prRow(decode[pullRequest](t, prObj(tt.pr)), SourcePR, testStaleness())
 			if row.State != tt.wantState || row.NeedsYou != tt.wantNeeds {
 				t.Errorf("state=%q needs=%v", row.State, row.NeedsYou)
 			}

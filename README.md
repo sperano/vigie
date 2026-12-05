@@ -3,7 +3,7 @@
 A `top` for coding agents, originally named `atop` for **agent top**, now called
 `vigie`: which agent needs you, who is running what, who is idle. One table,
 refreshed every two minutes, covers five sources: local Claude Code sessions,
-Kelos Sessions and Tasks, open GitHub PRs, and in-progress Vikunja tasks; a
+Kelos Sessions and Tasks, open GitHub PRs (Dependabot's as their own `dependabot` type), and in-progress Vikunja tasks; a
 sixth lists the subscription limits of the Claude and ChatGPT accounts the
 Kelos agents run on.
 
@@ -97,7 +97,7 @@ so several processes share it and edits show up at the next refresh. Give a
 context) its own `--hidden-file`: it would prune the entries it cannot see. An entry is
 forgotten once its source is read in full without it (the PR was merged, the
 task is done), so a later row with the same name is not hidden by mistake; a
-source that failed, or a PR search that hit its 50-PR limit, forgets nothing.
+source that failed, or a PR search (`pr` or `dependabot`) that hit its 50-PR limit, forgets nothing.
 While the file cannot be parsed, vigie leaves it alone, says so in the footer
 and keeps hidden rows for the current run only; `--once` warns and hides
 nothing.
@@ -250,7 +250,7 @@ or `GITHUB_TOKEN` (there is no `gh` in the image).
 
 TYPE says what a row represents. ORIGIN says where its work began: `local`
 for local Claude sessions, `kelos` for Kelos Sessions,
-`github` for PRs,
+`github` for PRs (Dependabot's included),
 and `vikunja` for Vikunja tasks. Kelos Tasks use the explicit
 `kelos.dev/origin` label, whose supported values are `github`, `vikunja`,
 and `wiki`; a missing or unrecognized value is shown as `unknown` rather
@@ -263,7 +263,8 @@ than inferred from a Task name or prompt.
 | `local claude` | Claude Code sessions on this machine: `busy`, `idle`, or another raw status | the status is neither busy nor idle | `tmux switch-client` to its pane, when vigie runs inside tmux |
 | `kelos session` | Kelos Sessions: `busy`/`idle` from the `Active` condition, else the lowercased phase | the phase is `Failed` | the Kelos console |
 | `kelos task` | Kelos Tasks. While one runs, its state is what it does: `implementing`, `discussing`, `conflict fix`, `cubic fix` (a review bot's findings; the bot's name comes from the Task), `pr follow-up`, `task follow-up`; a plumbing Task shows its Kelos role (`merge-close`, `pr-open`, `conflict-reconcile`). Otherwise `blocked` (waiting on its blockers), `waiting` (queued behind the branch lock), `pending`, `done` for an hour after completion, then hidden; `capped` (stopped on purpose by one of `--capped-exits`, such as the review round limit) while its pod still exists; else `failed`, DETAIL naming the container that failed and its exit code (`kelos-agent exit 1`), or Kelos's message when no container exited non-zero (the pod gone, or none failed), or its Vikunja task and PR when that message is empty too; the activity then starts DETAIL | the Task failed, unless capped | its run in Lucarne; with `--lucarne-url` empty or no Task UID, its PR, else its Vikunja task, else its logs in the console |
-| `pr` | open PRs of the owner's non-archived repos (first 50): `draft`, `conflicts`, `checks failing`, `checks running`, `changes requested`, `awaiting your review`; a `kelos:<variant>` label prefixes the title with `[variant]` | conflicts, failing checks, or awaiting review | the PR |
+| `pr` | open PRs of the owner's non-archived repos (first 50), Dependabot's left out: `draft`, `conflicts`, `checks failing`, `checks running`, `changes requested`, `awaiting your review`; a `kelos:<variant>` label prefixes the title with `[variant]` | conflicts, failing checks, or awaiting review | the PR |
+| `dependabot` | Dependabot's open PRs, by a search of their own (first 50), in the same states as `pr` | as `pr` | the PR |
 | `usage` (in the header, not the table) | one reading per Kelos agent account, shown as `claude1`/`claude2`/`codex` (by position in `--claude-secrets`, then the Codex account; the Secret name stays the row's identity): the Claude subscription tokens (`--claude-secrets`, a missing Secret has no row) and the Codex ChatGPT login (`--codex-secret`), DETAIL each window's use and reset (`5h 12% resets 2h · 7d 34% resets 3d`), the ChatGPT plan first and `[active]` before the Claude account whose token is in `--claude-active-secret`: `ok`, `warning` (Claude warns, or a window is 80% used), `limited`, or `error` when the provider refuses the token | an account is `limited` (a spare Claude account is not flagged while `--claude-active-secret` is readable and holds another token), or in `error` (a spare account too) | the provider's usage page, from the web app bar (the TUI cannot select a header reading) |
 | `vikunja` | tasks labelled in progress and not done, NAME the task id then its project and number in that project (`#1647 - Hollingsworth #577`), the title prefixed with the agent user they are assigned to: `PR open` (the task carries the `pr open` label Kelos adds while its PR is open), `agent started` (Kelos's newest notice says an agent was started or queued for it; DETAIL ends with the Kelos Task it names), `agent stopped`, `merged`, `ready`, `discuss` (Kelos's newest notice reports one of these), `reply from <user>` (someone else spoke last, Kelos included for any other notice), `idle` (you spoke last, or nobody did, and no agent is running) | the newest comment is neither yours nor a Kelos notice that needs nothing of you, and the PR is not open | the task |
 
