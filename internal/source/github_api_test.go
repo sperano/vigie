@@ -57,30 +57,50 @@ func newGitHub(t *testing.T, s *graphQLServer) GitHub {
 
 func TestGitHubFetch(t *testing.T) {
 	t.Parallel()
-	resp := obj{"data": obj{"search": obj{"nodes": []any{
-		prObj(prOpts{}),
-		obj{}, // a non-PR search hit decodes as an empty object
-		nil,
-	}}}}
-	s := &graphQLServer{status: http.StatusOK, body: string(mustJSON(t, resp))}
-	rows, err := newGitHub(t, s).Fetch(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name       string
+		fetch      func(GitHub, context.Context) ([]Row, error)
+		wantSource string
+		wantQuery  string
+	}{
+		{"pr leaves Dependabot out", GitHub.Fetch, SourcePR,
+			"is:pr is:open owner:sperano archived:false -author:app/dependabot"},
+		{"dependabot lists Dependabot only", GitHub.Dependabot, SourceDependabot,
+			"is:pr is:open owner:sperano archived:false author:app/dependabot"},
 	}
-	if len(rows) != 1 || rows[0].Name != "cocovm#7" {
-		t.Fatalf("rows = %+v", rows)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			resp := obj{"data": obj{"search": obj{"nodes": []any{
+				prObj(prOpts{}),
+				obj{}, // a non-PR search hit decodes as an empty object
+				nil,
+			}}}}
+			s := &graphQLServer{status: http.StatusOK, body: string(mustJSON(t, resp))}
+			rows, err := tt.fetch(newGitHub(t, s), context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != 1 || rows[0].Name != "cocovm#7" || rows[0].Source != tt.wantSource || rows[0].Origin != OriginGitHub {
+				t.Fatalf("rows = %+v", rows)
+			}
+			if len(s.requests) != 1 {
+				t.Fatalf("requests = %d, want 1", len(s.requests))
+			}
+			assertPRSearchRequest(t, s.requests[0], tt.wantQuery)
+		})
 	}
-	if len(s.requests) != 1 {
-		t.Fatalf("requests = %d, want 1", len(s.requests))
-	}
-	req := s.requests[0]
+}
+
+func assertPRSearchRequest(t *testing.T, req recordedRequest, wantQuery string) {
+	t.Helper()
 	if req.method != http.MethodPost || req.path != "/graphql" || req.contentType != "application/json" {
 		t.Errorf("request = %s %s (%s)", req.method, req.path, req.contentType)
 	}
 	if req.auth != "bearer "+testGitHubToken {
 		t.Errorf("authorization = %q", req.auth)
 	}
-	wantVars := map[string]any{"q": "is:pr is:open owner:sperano archived:false", "n": float64(PRSearchLimit)}
+	wantVars := map[string]any{"q": wantQuery, "n": float64(PRSearchLimit)}
 	if req.body.Query != prQuery || len(req.body.Variables) != len(wantVars) ||
 		req.body.Variables["q"] != wantVars["q"] || req.body.Variables["n"] != wantVars["n"] {
 		t.Errorf("body = %+v", req.body)

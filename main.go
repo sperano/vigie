@@ -144,6 +144,7 @@ func buildSources(cfg config.Config) ([]source.Named, error) {
 		{Name: source.SourceKelosSession, Fetch: kelos.Sessions},
 		{Name: source.SourceKelosTask, Fetch: kelos.Tasks},
 		{Name: source.SourcePR, Fetch: github.Fetch},
+		{Name: source.SourceDependabot, Fetch: github.Dependabot},
 		{Name: source.SourceVikunja, Fetch: vikunja.Fetch},
 	}
 	if usage := usageSource(cfg, kube, httpClient); usage != nil {

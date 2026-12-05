@@ -55,7 +55,7 @@ func TestPRRowLinks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			pr := pullRequest{Number: 175, Title: "t", URL: linkPRURL, HeadRefName: tt.branch}
-			row := prRow(pr, testStaleness())
+			row := prRow(pr, SourcePR, testStaleness())
 			if row.Ref != PRRef(linkPRURL) {
 				t.Errorf("Ref = %q", row.Ref)
 			}

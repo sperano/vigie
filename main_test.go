@@ -42,7 +42,7 @@ func TestHiddenStoreCustomPathHasNoLegacyFallback(t *testing.T) {
 }
 
 func TestBuildSources(t *testing.T) {
-	agentAndWork := []string{source.SourceKelosSession, source.SourceKelosTask, source.SourcePR, source.SourceVikunja}
+	agentAndWork := []string{source.SourceKelosSession, source.SourceKelosTask, source.SourcePR, source.SourceDependabot, source.SourceVikunja}
 	withUsage := append(slices.Clone(agentAndWork), source.SourceUsage)
 	tests := []struct {
 		name string
